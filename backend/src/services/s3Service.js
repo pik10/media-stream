@@ -163,13 +163,30 @@ export async function getObjectMetadata(client, bucket, key) {
  * @returns {Promise<boolean>}
  */
 export async function testConnection(config) {
-  try {
-    const client = createS3Client(config);
-    await listObjects(client, config.bucket, '', 1);
-    return true;
-  } catch (error) {
-    throw new Error(`S3 connection failed: ${error.message}`);
-  }
+  // Errors propagate unchanged so callers can classify them with describeS3Error()
+  const client = createS3Client(config);
+  await listObjects(client, config.bucket, '', 1);
+  return true;
+}
+
+/**
+ * Turn an S3 / network error into a message that is safe to show to users.
+ * Known S3 error codes get a specific hint; anything else (connection refused, DNS failure,
+ * timeouts, non-S3 responses) gets one generic message so internal network details don't leak.
+ * @param {Error} error
+ * @returns {string}
+ */
+export function describeS3Error(error) {
+  const code = error?.Code || error?.name || '';
+  const messages = {
+    NoSuchBucket: 'S3 connection failed: bucket not found.',
+    InvalidAccessKeyId: 'S3 connection failed: invalid access key.',
+    SignatureDoesNotMatch: 'S3 connection failed: invalid secret key.',
+    AccessDenied: 'S3 connection failed: access denied to this bucket.',
+    InvalidBucketName: 'S3 connection failed: invalid bucket name.',
+    AuthorizationHeaderMalformed: 'S3 connection failed: wrong region for this endpoint.'
+  };
+  return messages[code] || 'S3 connection failed: could not reach a working S3 endpoint with these settings.';
 }
 
 /**

@@ -49,7 +49,14 @@ export const userService = {
   getUserById(userId) {
     return db.prepare(`
       SELECT
-        u.*,
+        u.id,
+        u.username,
+        u.email,
+        u.is_admin,
+        u.is_active,
+        u.created_at,
+        u.last_login,
+        u.login_count,
         COUNT(DISTINCT l.id) as library_count,
         COUNT(DISTINCT vc.id) as cached_videos
       FROM users u
@@ -64,10 +71,12 @@ export const userService = {
    * Create new user (admin function)
    */
   createUser(userData) {
-    const { username, password, email, isAdmin = false } = userData;
+    const { password, email, isAdmin = false } = userData;
+    // Store usernames in lowercase, like self-registration, so login lookups match
+    const username = String(userData.username).toLowerCase().trim();
 
     // Check if username already exists
-    const existing = db.prepare('SELECT id FROM users WHERE LOWER(username) = LOWER(?)').get(username);
+    const existing = db.prepare('SELECT id FROM users WHERE LOWER(username) = ?').get(username);
     if (existing) {
       throw new Error('Username already exists');
     }

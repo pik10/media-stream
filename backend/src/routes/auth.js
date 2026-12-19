@@ -29,7 +29,7 @@ const changePasswordSchema = Joi.object({
  */
 router.get('/registration-status', (req, res) => {
   try {
-    res.json({ allowRegistrations: settingsService.getAllowRegistrations() });
+    res.json({ allowRegistrations: settingsService.isRegistrationOpen() });
   } catch (error) {
     console.error('Get registration status error:', error);
     res.status(500).json({ error: 'Failed to get registration status' });
@@ -42,7 +42,7 @@ router.get('/registration-status', (req, res) => {
  */
 router.post('/register', authLimiter, async (req, res) => {
   try {
-    if (!settingsService.getAllowRegistrations()) {
+    if (!settingsService.isRegistrationOpen()) {
       return res.status(403).json({ error: 'New user registration is currently disabled by admin' });
     }
 
@@ -85,11 +85,9 @@ router.post('/login', authLimiter, async (req, res) => {
 
     res.json(result);
   } catch (error) {
-    if (error.message === 'Invalid credentials') {
-      return res.status(401).json({ error: error.message });
-    }
-    if (error.message === 'Account is inactive') {
-      return res.status(403).json({ error: error.message });
+    // authService marks expected failures (bad password, lockout, inactive) with an HTTP status
+    if (error.status) {
+      return res.status(error.status).json({ error: error.message });
     }
     console.error('Login error:', error);
     res.status(500).json({ error: 'Login failed' });

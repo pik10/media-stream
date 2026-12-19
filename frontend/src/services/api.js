@@ -94,12 +94,9 @@ export const videos = {
   getStreamToken: (libraryId, key) =>
     api.post(`/videos/${libraryId}/stream-token`, { key }),
 
-  getStreamUrl: (libraryId, key, streamToken) => {
-    if (streamToken) {
-      return `/api/stream/${libraryId}/${encodeURIComponent(key)}?streamToken=${encodeURIComponent(streamToken)}`;
-    }
-    return `/api/stream/${libraryId}/${encodeURIComponent(key)}?token=${localStorage.getItem('token')}`;
-  }
+  // Requires a short-lived token from getStreamToken(); the login token is never put in a URL.
+  getStreamUrl: (libraryId, key, streamToken) =>
+    `/api/stream/${libraryId}/${encodeURIComponent(key)}?streamToken=${encodeURIComponent(streamToken)}`
 };
 
 // Admin API

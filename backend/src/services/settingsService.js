@@ -9,7 +9,17 @@ function parseBoolean(value, fallback = true) {
 export const settingsService = {
   getAllowRegistrations() {
     const row = db.prepare('SELECT value FROM app_settings WHERE key = ?').get('allow_registrations');
-    return parseBoolean(row?.value, true);
+    // Closed by default: an admin must explicitly open public sign-up.
+    return parseBoolean(row?.value, false);
+  },
+
+  /**
+   * Whether self-registration is currently possible.
+   * Always open while the database has no users, so the first admin can be created.
+   */
+  isRegistrationOpen() {
+    const { count } = db.prepare('SELECT COUNT(*) AS count FROM users').get();
+    return count === 0 || this.getAllowRegistrations();
   },
 
   setAllowRegistrations(enabled) {

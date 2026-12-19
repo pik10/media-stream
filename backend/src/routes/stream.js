@@ -42,10 +42,9 @@ router.get('/:libraryId/:encodedKey', async (req, res) => {
       return res.status(400).json({ error: 'Invalid file path' });
     }
 
-    if (req.user.tokenType === 'stream') {
-      if (req.user.libraryId !== libraryId || req.user.key !== key) {
-        return res.status(403).json({ error: 'Invalid stream token' });
-      }
+    // authenticateStreamToken only admits stream tokens; each is bound to one library + key
+    if (req.user.libraryId !== libraryId || req.user.key !== key) {
+      return res.status(403).json({ error: 'Invalid stream token' });
     }
 
     const { library, s3Client } = getOwnedLibraryS3Context(libraryId, req.user.userId);

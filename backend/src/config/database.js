@@ -227,10 +227,13 @@ try {
 }
 
 // Initialize app settings defaults
+// Public sign-up starts closed; the first account can still register on an empty
+// database (see settingsService.isRegistrationOpen) and admins can open it later.
+// INSERT OR IGNORE: existing databases keep their stored value.
 try {
   db.prepare(`
     INSERT OR IGNORE INTO app_settings (key, value)
-    VALUES ('allow_registrations', 'true')
+    VALUES ('allow_registrations', 'false')
   `).run();
 } catch (err) {
   console.error('Failed to initialize app settings defaults:', err);

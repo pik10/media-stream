@@ -3,7 +3,7 @@ import Joi from 'joi';
 import db from '../config/database.js';
 import { authenticateToken } from '../middleware/auth.js';
 import { encrypt, decrypt } from '../utils/encryption.js';
-import { testConnection } from '../services/s3Service.js';
+import { testConnection, describeS3Error } from '../services/s3Service.js';
 import { invalidateLibrary } from '../services/s3ConnectionPool.js';
 import { invalidateCache } from '../services/videoCacheService.js';
 
@@ -12,10 +12,58 @@ const router = express.Router();
 // All routes require authentication
 router.use(authenticateToken);
 
+const endpointSchema = Joi.string().uri({ scheme: ['http', 'https'] }).required();
+
+/**
+ * Origins non-admin users may use as S3 endpoints, from ALLOWED_S3_ENDPOINTS
+ * (comma-separated, e.g. "https://s3.example.com,http://192.168.1.10:3900").
+ */
+function getAllowedEndpointOrigins() {
+  return (process.env.ALLOWED_S3_ENDPOINTS || '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map((entry) => {
+      try {
+        return new URL(entry).origin;
+      } catch {
+        console.warn(`Ignoring invalid ALLOWED_S3_ENDPOINTS entry: ${entry}`);
+        return null;
+      }
+    })
+    .filter(Boolean);
+}
+
+/**
+ * The server connects to whatever endpoint a library names, so an unrestricted endpoint
+ * would let any account make the server probe internal hosts (SSRF). Admins may use any
+ * endpoint; everyone else is limited to ALLOWED_S3_ENDPOINTS.
+ * @returns {string|null} Error message when the endpoint is not allowed, otherwise null
+ */
+function checkEndpointAllowed(endpoint, user) {
+  if (user.isAdmin) return null;
+
+  const allowed = getAllowedEndpointOrigins();
+  let origin;
+  try {
+    origin = new URL(endpoint).origin;
+  } catch {
+    return 'Invalid S3 endpoint';
+  }
+
+  if (allowed.length === 0) {
+    return 'Only an admin can add or test libraries on this server';
+  }
+  if (!allowed.includes(origin)) {
+    return 'This S3 endpoint is not allowed on this server. Ask an admin to add it.';
+  }
+  return null;
+}
+
 // Validation schema for adding library
 const addLibrarySchema = Joi.object({
   name: Joi.string().min(1).max(100).required(),
-  endpoint: Joi.string().uri().required(),
+  endpoint: endpointSchema,
   region: Joi.string().min(1).required(),
   bucket: Joi.string().min(1).required(),
   accessKey: Joi.string().min(1).required(),
@@ -57,6 +105,11 @@ router.post('/', async (req, res) => {
     }
 
     const { name, endpoint, region, bucket, accessKey, secretKey, pathPrefix, showOnHome } = value;
+
+    const endpointError = checkEndpointAllowed(endpoint, req.user);
+    if (endpointError) {
+      return res.status(403).json({ error: endpointError });
+    }
 
     // Encrypt credentials
     const accessKeyEncrypted = encrypt(accessKey);
@@ -118,7 +171,7 @@ router.put('/:id', async (req, res) => {
     // For update, make accessKey and secretKey optional
     const updateSchema = Joi.object({
       name: Joi.string().min(1).max(100).required(),
-      endpoint: Joi.string().uri().required(),
+      endpoint: endpointSchema,
       region: Joi.string().min(1).required(),
       bucket: Joi.string().min(1).required(),
       accessKey: Joi.string().allow('').optional(),
@@ -134,6 +187,12 @@ router.put('/:id', async (req, res) => {
     }
 
     const { name, endpoint, region, bucket, accessKey, secretKey, pathPrefix, showOnHome } = value;
+
+    const endpointError = checkEndpointAllowed(endpoint, req.user);
+    if (endpointError) {
+      return res.status(403).json({ error: endpointError });
+    }
+
     const nextShowOnHome = typeof showOnHome === 'boolean'
       ? (showOnHome ? 1 : 0)
       : (existingLibrary.show_on_home ?? 1);
@@ -236,6 +295,11 @@ router.post('/test', async (req, res) => {
 
     const { endpoint, region, bucket, accessKey, secretKey } = value;
 
+    const endpointError = checkEndpointAllowed(endpoint, req.user);
+    if (endpointError) {
+      return res.status(403).json({ error: endpointError });
+    }
+
     // Test connection without saving
     await testConnection({
       endpoint,
@@ -248,7 +312,8 @@ router.post('/test', async (req, res) => {
     res.json({ message: 'Connection successful' });
   } catch (error) {
     console.error('Test connection error:', error);
-    res.status(400).json({ error: error.message });
+    // Never echo raw network errors: they reveal which internal hosts/ports exist
+    res.status(400).json({ error: describeS3Error(error) });
   }
 });
 
@@ -269,6 +334,11 @@ router.post('/:id/test', async (req, res) => {
       return res.status(404).json({ error: 'Library not found' });
     }
 
+    const endpointError = checkEndpointAllowed(library.endpoint, req.user);
+    if (endpointError) {
+      return res.status(403).json({ error: endpointError });
+    }
+
     // Decrypt credentials
     const accessKey = decrypt(library.access_key_encrypted);
     const secretKey = decrypt(library.secret_key_encrypted);
@@ -285,7 +355,7 @@ router.post('/:id/test', async (req, res) => {
     res.json({ message: 'Connection successful' });
   } catch (error) {
     console.error('Test connection error:', error);
-    res.status(400).json({ error: error.message });
+    res.status(400).json({ error: describeS3Error(error) });
   }
 });
 

@@ -20,6 +20,7 @@ services:
       - TMDB_API_BASE=${TMDB_API_BASE}
       - TMDB_IMAGE_BASE=${TMDB_IMAGE_BASE}
       - TMDB_REQUEST_TIMEOUT_MS=${TMDB_REQUEST_TIMEOUT_MS}
+      - ALLOWED_S3_ENDPOINTS=${ALLOWED_S3_ENDPOINTS:-}
     volumes:
       # Persist database - mount data directory instead of file
       - ./data:/app/data

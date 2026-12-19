@@ -17,6 +17,15 @@ const STREAM_TOKEN_EXPIRY = process.env.STREAM_TOKEN_EXPIRY || '5m';
 const getJwtSecret = () => process.env.JWT_SECRET;
 
 /**
+ * Error for expected authentication failures; routes return error.status and error.message as-is.
+ */
+function authError(status, message) {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+}
+
+/**
  * Register a new user
  * @param {string} username
  * @param {string} password
@@ -27,7 +36,7 @@ export async function registerUser(username, password) {
   const normalizedUsername = username.toLowerCase().trim();
 
   // Check if user exists
-  const existingUser = db.prepare('SELECT id FROM users WHERE username = ?').get(normalizedUsername);
+  const existingUser = db.prepare('SELECT id FROM users WHERE LOWER(username) = ?').get(normalizedUsername);
   if (existingUser) {
     throw new Error('Username already exists');
   }
@@ -65,20 +74,20 @@ export async function loginUser(username, password) {
   const lockStatus = isAccountLocked(normalizedUsername);
   if (lockStatus.isLocked) {
     const minutesRemaining = getLockoutMinutesRemaining(lockStatus.lockedUntil);
-    throw new Error(`Account temporarily locked due to too many failed login attempts. Please try again in ${minutesRemaining} minutes.`);
+    throw authError(429, `Account temporarily locked due to too many failed login attempts. Please try again in ${minutesRemaining} minutes.`);
   }
 
-  // Get user
-  const user = db.prepare('SELECT * FROM users WHERE username = ?').get(normalizedUsername);
+  // Get user (case-insensitive, so accounts stored with capitals can still sign in)
+  const user = db.prepare('SELECT * FROM users WHERE LOWER(username) = ?').get(normalizedUsername);
   if (!user) {
-    // Record failed attempt even if user doesn't exist (prevent username enumeration timing)
+    // Record failed attempt even if user doesn't exist
     recordFailedAttempt(normalizedUsername);
-    throw new Error('Invalid credentials');
+    throw authError(401, 'Invalid credentials');
   }
 
   // Explicitly block inactive accounts from signing in.
   if (user.is_active !== 1) {
-    throw new Error('Account is inactive');
+    throw authError(403, 'Account is inactive');
   }
 
   // Verify password
@@ -89,15 +98,15 @@ export async function loginUser(username, password) {
 
     if (attemptResult.isLocked) {
       const minutesRemaining = getLockoutMinutesRemaining(attemptResult.lockedUntil);
-      throw new Error(`Account locked due to too many failed login attempts. Please try again in ${minutesRemaining} minutes.`);
+      throw authError(429, `Account locked due to too many failed login attempts. Please try again in ${minutesRemaining} minutes.`);
     }
 
     // Inform user of remaining attempts
     if (attemptResult.attemptsRemaining <= 2) {
-      throw new Error(`Invalid credentials. ${attemptResult.attemptsRemaining} attempts remaining before account lockout.`);
+      throw authError(401, `Invalid credentials. ${attemptResult.attemptsRemaining} attempts remaining before account lockout.`);
     }
 
-    throw new Error('Invalid credentials');
+    throw authError(401, 'Invalid credentials');
   }
 
   // Clear failed attempts on successful login
