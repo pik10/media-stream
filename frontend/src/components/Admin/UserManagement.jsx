@@ -8,8 +8,13 @@ import { useToasts } from '../../hooks/useToasts';
 
 export default function UserManagement() {
   const [users, setUsers] = useState([]);
+  // `loading` covers only the first load; later reloads set `refreshing` and keep the table on screen
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [pageError, setPageError] = useState('');
+  // Admin/Active changes wait for confirmation: { user, field: 'is_admin' | 'is_active', value }
+  const [pendingChange, setPendingChange] = useState(null);
+  const [actionBusy, setActionBusy] = useState(false);
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -32,7 +37,7 @@ export default function UserManagement() {
 
   const fetchUsers = async () => {
     try {
-      setLoading(true);
+      setRefreshing(true);
       const response = await admin.listUsers({ search: searchQuery });
       setUsers(response.data.users);
       setPageError('');
@@ -41,6 +46,7 @@ export default function UserManagement() {
       setPageError('Failed to load users');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -54,40 +60,43 @@ export default function UserManagement() {
     }
   };
 
-  const handleToggleActive = async (userId, currentStatus) => {
-    if (userId === currentUserId && currentStatus === true) return;
-
-    try {
-      await admin.updateUser(userId, { is_active: !currentStatus });
-      await fetchUsers();
-    } catch (err) {
-      console.error('Failed to update user:', err);
-      showToast('error', err.response?.data?.error || 'Failed to update user status');
-    }
+  // Ask before changing admin rights or active status; a single misclick shouldn't do it.
+  const requestToggle = (user, field) => {
+    const current = Boolean(user[field]);
+    const isSelf = Number(user.id) === currentUserId;
+    if (isSelf && current) return;
+    setPendingChange({ user, field, value: !current });
   };
 
-  const handleToggleAdmin = async (userId, currentStatus) => {
-    if (userId === currentUserId && currentStatus === true) return;
-
+  const confirmPendingChange = async () => {
+    if (!pendingChange || actionBusy) return;
+    const { user, field, value } = pendingChange;
+    setActionBusy(true);
     try {
-      await admin.updateUser(userId, { is_admin: !currentStatus });
+      await admin.updateUser(user.id, { [field]: value });
+      setPendingChange(null);
       await fetchUsers();
     } catch (err) {
       console.error('Failed to update user:', err);
-      showToast('error', err.response?.data?.error || 'Failed to update admin status');
+      showToast('error', err.response?.data?.error || 'Failed to update user');
+    } finally {
+      setActionBusy(false);
     }
   };
 
   const confirmDeleteUser = async () => {
-    if (!deletingUser) return;
+    if (!deletingUser || actionBusy) return;
     const { id: userId } = deletingUser;
+    setActionBusy(true);
     try {
       await admin.deleteUser(userId);
-      await fetchUsers();
       setDeletingUser(null);
+      await fetchUsers();
     } catch (err) {
       console.error('Failed to delete user:', err);
       showToast('error', err.response?.data?.error || 'Failed to delete user');
+    } finally {
+      setActionBusy(false);
     }
   };
 
@@ -125,9 +134,11 @@ export default function UserManagement() {
 
     return (
       <button
-        onClick={() => handleToggleAdmin(user.id, user.is_admin)}
+        onClick={() => requestToggle(user, 'is_admin')}
         disabled={disableAdminToggle}
-        title={disableAdminToggle ? 'You cannot remove your own admin privileges' : ''}
+        title={disableAdminToggle
+          ? 'You cannot remove your own admin privileges'
+          : (user.is_admin ? 'Click to remove admin rights' : 'Click to make admin')}
         className={`ms-admin-pill ${user.is_admin ? 'ms-admin-pill-primary' : 'ms-admin-pill-muted'} ${disableAdminToggle ? 'ms-admin-pill-disabled' : ''}`}
       >
         {user.is_admin ? '✓ Admin' : 'User'}
@@ -141,9 +152,11 @@ export default function UserManagement() {
 
     return (
       <button
-        onClick={() => handleToggleActive(user.id, user.is_active)}
+        onClick={() => requestToggle(user, 'is_active')}
         disabled={disableActiveToggle}
-        title={disableActiveToggle ? 'You cannot deactivate your own account' : ''}
+        title={disableActiveToggle
+          ? 'You cannot deactivate your own account'
+          : (user.is_active ? 'Click to deactivate' : 'Click to activate')}
         className={`ms-admin-pill ${user.is_active ? 'ms-admin-pill-success' : 'ms-admin-pill-danger'} ${disableActiveToggle ? 'ms-admin-pill-disabled' : ''}`}
       >
         {user.is_active ? 'Active' : 'Inactive'}
@@ -177,7 +190,7 @@ export default function UserManagement() {
         {mobile ? 'Reset' : '⟳'}
       </button>
       <button
-        onClick={() => setDeletingUser({ id: user.id, username: user.username })}
+        onClick={() => setDeletingUser({ id: user.id, username: user.username, libraryCount: user.library_count || 0 })}
         className={`ms-button ms-button-danger-solid ms-admin-action-btn ${mobile ? 'ms-admin-action-btn-text' : ''}`}
         title="Delete user"
       >
@@ -217,6 +230,7 @@ export default function UserManagement() {
               ✕
             </button>
           )}
+          {refreshing && <span className="ms-admin-refreshing" role="status">Updating…</span>}
         </div>
         <button
           onClick={() => setShowCreateModal(true)}
@@ -327,16 +341,24 @@ export default function UserManagement() {
       )}
 
       {deletingUser && (
-        <div className="ms-confirm-overlay" onClick={() => setDeletingUser(null)}>
+        <div className="ms-confirm-overlay" onClick={() => !actionBusy && setDeletingUser(null)}>
           <div className="ms-confirm-modal" onClick={(e) => e.stopPropagation()}>
             <h3 className="ms-confirm-title">Delete User</h3>
             <p className="ms-confirm-text">
-              Are you sure you want to delete user "{deletingUser.username}"? This action cannot be undone.
+              Are you sure you want to delete user "{deletingUser.username}"?
+              {deletingUser.libraryCount > 0 && (
+                <>
+                  {' '}Their {deletingUser.libraryCount} {deletingUser.libraryCount === 1 ? 'library' : 'libraries'} and
+                  cached video lists will be deleted too. Videos stored in S3 are not affected.
+                </>
+              )}
+              {' '}This action cannot be undone.
             </p>
             <div className="ms-confirm-actions">
               <button
                 type="button"
                 onClick={() => setDeletingUser(null)}
+                disabled={actionBusy}
                 className="ms-button ms-button-ghost ms-button-pad-md"
               >
                 Cancel
@@ -344,14 +366,53 @@ export default function UserManagement() {
               <button
                 type="button"
                 onClick={confirmDeleteUser}
+                disabled={actionBusy}
                 className="ms-button ms-button-danger ms-button-pad-md"
               >
-                Delete User
+                {actionBusy ? 'Deleting...' : 'Delete User'}
               </button>
             </div>
           </div>
         </div>
       )}
+
+      {pendingChange && (() => {
+        const { user, field, value } = pendingChange;
+        const copy = field === 'is_admin'
+          ? (value
+            ? { title: 'Make Admin', text: `Give "${user.username}" admin rights? They will be able to manage all users and settings.`, confirm: 'Make Admin', danger: false }
+            : { title: 'Remove Admin Rights', text: `Remove admin rights from "${user.username}"? They will lose access to this dashboard.`, confirm: 'Remove Admin', danger: true })
+          : (value
+            ? { title: 'Activate User', text: `Reactivate "${user.username}"? They will be able to sign in again.`, confirm: 'Activate', danger: false }
+            : { title: 'Deactivate User', text: `Deactivate "${user.username}"? They will be signed out immediately and cannot sign in until reactivated.`, confirm: 'Deactivate', danger: true });
+
+        return (
+          <div className="ms-confirm-overlay" onClick={() => !actionBusy && setPendingChange(null)}>
+            <div className="ms-confirm-modal" onClick={(e) => e.stopPropagation()}>
+              <h3 className="ms-confirm-title">{copy.title}</h3>
+              <p className="ms-confirm-text">{copy.text}</p>
+              <div className="ms-confirm-actions">
+                <button
+                  type="button"
+                  onClick={() => setPendingChange(null)}
+                  disabled={actionBusy}
+                  className="ms-button ms-button-ghost ms-button-pad-md"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={confirmPendingChange}
+                  disabled={actionBusy}
+                  className={`ms-button ${copy.danger ? 'ms-button-danger' : 'ms-button-primary'} ms-button-pad-md`}
+                >
+                  {actionBusy ? 'Saving...' : copy.confirm}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

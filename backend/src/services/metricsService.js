@@ -53,10 +53,26 @@ function pushSample(arr, value) {
   }
 }
 
+// Distinct request paths tracked; anything beyond this is counted under one "(other)" row
+// so random URLs (scanners, typos) cannot grow the map without bound.
+const MAX_REQUEST_ENDPOINTS = 100;
+
+/**
+ * Collapse a request path to its route pattern so each endpoint gets one metrics row.
+ * Stream URLs carry the video key, which would otherwise create one row per file.
+ */
 function normalizePath(path) {
+  if (path.startsWith('/api/stream/')) {
+    return '/api/stream/:id/:key';
+  }
   return path
-    .replace(/[0-9]+/g, ':id')
-    .replace(/[a-f0-9]{16,}/gi, ':token');
+    .split('/')
+    .map((segment) => {
+      if (/^\d+$/.test(segment)) return ':id';
+      if (/^[a-f0-9]{16,}$/i.test(segment)) return ':token';
+      return segment;
+    })
+    .join('/');
 }
 
 function getLibraryEntry(libraryId) {
@@ -95,7 +111,10 @@ function pruneOldStreamEvents(nowMs) {
 }
 
 export function recordRequestMetric(method, path, statusCode, durationMs) {
-  const key = `${method} ${normalizePath(path)}`;
+  let key = `${method} ${normalizePath(path)}`;
+  if (!requestStats.has(key) && requestStats.size >= MAX_REQUEST_ENDPOINTS) {
+    key = `${method} (other)`;
+  }
   const current = requestStats.get(key) || {
     count: 0,
     errors: 0,

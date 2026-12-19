@@ -142,6 +142,13 @@ body[data-theme="dark"] .ms-admin-tab-active {
   gap: 8px;
 }
 
+/* Small inline indicator while the user list reloads (the table stays visible) */
+.ms-admin-refreshing {
+  font-size: 13px;
+  color: var(--ms-text-muted);
+  white-space: nowrap;
+}
+
 .ms-admin-search-input {
   flex: 1;
 }

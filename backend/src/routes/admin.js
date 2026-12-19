@@ -104,7 +104,22 @@ router.post('/users', async (req, res) => {
 router.put('/users/:id', async (req, res) => {
   try {
     const userId = parseInt(req.params.id);
-    const { email, is_active, is_admin } = req.body;
+
+    // Strict types: without validation any truthy value (e.g. the string "false")
+    // would grant admin, and 0/1 would bypass the self-protection checks below.
+    const schema = Joi.object({
+      email: Joi.string().email().allow('', null).optional(),
+      is_active: Joi.boolean().strict().optional(),
+      is_admin: Joi.boolean().strict().optional()
+    }).min(1);
+
+    const { error, value } = schema.validate(req.body || {});
+    if (error) {
+      return res.status(400).json({ error: error.details[0].message });
+    }
+
+    const { is_active, is_admin } = value;
+    const email = value.email === '' ? null : value.email;
 
     // Prevent self-demotion from admin
     if (userId === req.user.userId && is_admin === false) {

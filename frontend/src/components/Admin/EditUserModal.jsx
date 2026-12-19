@@ -4,8 +4,9 @@ import { admin } from '../../services/api';
 export default function EditUserModal({ user, currentUserId, onClose, onUpdated }) {
   const [formData, setFormData] = useState({
     email: user.email || '',
-    is_active: user.is_active,
-    is_admin: user.is_admin
+    // The API returns 0/1 from SQLite; the update endpoint requires real booleans
+    is_active: Boolean(user.is_active),
+    is_admin: Boolean(user.is_admin)
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
