@@ -94,111 +94,113 @@ export default function VideoDetailsPage() {
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={handlePlay}
-          aria-label={`Play ${resolvedTitle}`}
-          className="ms-video-detail-play-card"
-        >
-          {videoMetadata?.posterUrl ? (
-            <img src={videoMetadata.posterUrl} alt={`${resolvedTitle} poster`} className="ms-video-detail-play-image" loading="lazy" />
-          ) : (
-            <div className="ms-video-detail-play-fallback">{resolvedTitle}</div>
-          )}
-          <div className="ms-video-detail-play-overlay">
-            <span className="ms-video-detail-play-icon">▶</span>
-            <span>Click to Play</span>
-          </div>
-        </button>
+        <div className="ms-video-details-content">
+          <button
+            type="button"
+            onClick={handlePlay}
+            aria-label={`Play ${resolvedTitle}`}
+            className="ms-video-detail-play-card"
+          >
+            {videoMetadata?.posterUrl ? (
+              <img src={videoMetadata.posterUrl} alt={`${resolvedTitle} poster`} className="ms-video-detail-play-image" loading="lazy" />
+            ) : (
+              <div className="ms-video-detail-play-fallback">{resolvedTitle}</div>
+            )}
+            <div className="ms-video-detail-play-overlay">
+              <span className="ms-video-detail-play-icon">▶</span>
+              <span>Click to Play</span>
+            </div>
+          </button>
 
-        <div className="ms-player-info">
-          {videoMetadata?.plot && <div className="ms-player-plot ms-mb-12">{videoMetadata.plot}</div>}
+          <div className="ms-player-info">
+            {videoMetadata?.plot && <div className="ms-player-plot ms-mb-12">{videoMetadata.plot}</div>}
 
-          {castPeople.length > 0 && (
-            <div className="ms-player-cast-block">
-              <span className="ms-player-info-label">Cast:</span>
-              <div className="ms-player-cast-grid">
-                {castPeople.map((person) => (
-                  <div key={person.name} className="ms-player-cast-item">
-                    {person.profileUrl ? (
-                      <img
-                        src={person.profileUrl}
-                        alt={person.name}
-                        className="ms-player-cast-avatar"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div className="ms-player-cast-avatar ms-player-cast-avatar-fallback">
-                        {person.name.charAt(0).toUpperCase()}
-                      </div>
-                    )}
-                    <span className="ms-player-cast-name">{person.name}</span>
-                  </div>
-                ))}
+            {castPeople.length > 0 && (
+              <div className="ms-player-cast-block">
+                <span className="ms-player-info-label">Cast:</span>
+                <div className="ms-player-cast-grid">
+                  {castPeople.map((person) => (
+                    <div key={person.name} className="ms-player-cast-item">
+                      {person.profileUrl ? (
+                        <img
+                          src={person.profileUrl}
+                          alt={person.name}
+                          className="ms-player-cast-avatar"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="ms-player-cast-avatar ms-player-cast-avatar-fallback">
+                          {person.name.charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                      <span className="ms-player-cast-name">{person.name}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {castPeople.length === 0 && castNames.length > 0 && (
+            {castPeople.length === 0 && castNames.length > 0 && (
+              <div className="ms-player-info-row">
+                <span className="ms-player-info-label">Cast:</span>
+                <span className="ms-player-info-value">{castNames.join(', ')}</span>
+              </div>
+            )}
+
+            {videoMetadata?.imdbRating && (
+              <div className="ms-player-info-row">
+                <span className="ms-player-info-label">{ratingLabel}:</span>
+                <span className="ms-player-info-value">
+                  {videoMetadata.imdbRating}
+                  {videoMetadata?.voteCount ? ` (${formatVoteCount(videoMetadata.voteCount)} votes)` : ''}
+                </span>
+              </div>
+            )}
+
+            {videoMetadata?.releaseDate && (
+              <div className="ms-player-info-row">
+                <span className="ms-player-info-label">Release Date:</span>
+                <span className="ms-player-info-value">{formatDate(videoMetadata.releaseDate)}</span>
+              </div>
+            )}
+
+            {videoMetadata?.runtimeMinutes && (
+              <div className="ms-player-info-row">
+                <span className="ms-player-info-label">Runtime:</span>
+                <span className="ms-player-info-value">{videoMetadata.runtimeMinutes} min</span>
+              </div>
+            )}
+
+            {videoAddedAt && (
+              <div className="ms-player-info-row">
+                <span className="ms-player-info-label">Added:</span>
+                <span className="ms-player-info-value">{formatDate(videoAddedAt)}</span>
+              </div>
+            )}
+
+            {videoMetadata?.certification && (
+              <div className="ms-player-info-row">
+                <span className="ms-player-info-label">Certification:</span>
+                <span className="ms-player-info-value">{videoMetadata.certification}</span>
+              </div>
+            )}
+
+            {videoMetadata?.director && (
+              <div className="ms-player-info-row">
+                <span className="ms-player-info-label">Director:</span>
+                <span className="ms-player-info-value">{videoMetadata.director}</span>
+              </div>
+            )}
+
             <div className="ms-player-info-row">
-              <span className="ms-player-info-label">Cast:</span>
-              <span className="ms-player-info-value">{castNames.join(', ')}</span>
+              <span className="ms-player-info-label">Size:</span>
+              <span className="ms-player-info-value">{formatBytes(videoSize)}</span>
             </div>
-          )}
 
-          {videoMetadata?.imdbRating && (
             <div className="ms-player-info-row">
-              <span className="ms-player-info-label">{ratingLabel}:</span>
-              <span className="ms-player-info-value">
-                {videoMetadata.imdbRating}
-                {videoMetadata?.voteCount ? ` (${formatVoteCount(videoMetadata.voteCount)} votes)` : ''}
-              </span>
+              <span className="ms-player-info-label">File:</span>
+              <span className="ms-player-info-value">{fileName}</span>
             </div>
-          )}
-
-          {videoMetadata?.releaseDate && (
-            <div className="ms-player-info-row">
-              <span className="ms-player-info-label">Release Date:</span>
-              <span className="ms-player-info-value">{formatDate(videoMetadata.releaseDate)}</span>
-            </div>
-          )}
-
-          {videoMetadata?.runtimeMinutes && (
-            <div className="ms-player-info-row">
-              <span className="ms-player-info-label">Runtime:</span>
-              <span className="ms-player-info-value">{videoMetadata.runtimeMinutes} min</span>
-            </div>
-          )}
-
-          {videoAddedAt && (
-            <div className="ms-player-info-row">
-              <span className="ms-player-info-label">Added:</span>
-              <span className="ms-player-info-value">{formatDate(videoAddedAt)}</span>
-            </div>
-          )}
-
-          {videoMetadata?.certification && (
-            <div className="ms-player-info-row">
-              <span className="ms-player-info-label">Certification:</span>
-              <span className="ms-player-info-value">{videoMetadata.certification}</span>
-            </div>
-          )}
-
-          {videoMetadata?.director && (
-            <div className="ms-player-info-row">
-              <span className="ms-player-info-label">Director:</span>
-              <span className="ms-player-info-value">{videoMetadata.director}</span>
-            </div>
-          )}
-
-          <div className="ms-player-info-row">
-            <span className="ms-player-info-label">Size:</span>
-            <span className="ms-player-info-value">{formatBytes(videoSize)}</span>
-          </div>
-
-          <div className="ms-player-info-row">
-            <span className="ms-player-info-label">File:</span>
-            <span className="ms-player-info-value">{fileName}</span>
           </div>
         </div>
       </div>

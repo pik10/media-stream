@@ -150,6 +150,17 @@
   padding: 0;
 }
 
+.ms-video-details-content {
+  display: grid;
+  grid-template-columns: minmax(260px, 380px) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.ms-video-details-content .ms-video-detail-play-card {
+  margin: 0;
+}
+
 .ms-video-detail-play-image {
   width: 100%;
   height: 560px;
@@ -274,6 +285,15 @@
 }
 
 @media (max-width: 768px) {
+  .ms-video-details-content {
+    grid-template-columns: 1fr;
+  }
+
+  .ms-video-details-content .ms-video-detail-play-card {
+    max-width: 380px;
+    margin-bottom: 0;
+  }
+
   .ms-video-details-hero {
     min-height: 240px;
     padding: 16px;
